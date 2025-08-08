@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Real-time AI Conversation</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            color: white;
+        }
+
+        .conversation-container {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 25px;
+            box-shadow: 0 30px 60px rgba(0, 0, 0, 0.3);
+            width: 100%;
+            max-width: 900px;
+            height: 90vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 25px;
+            text-align: center;
+            position: relative;
+        }
+
+        .header h1 {
+            font-size: 2rem;
+            margin-bottom: 15px;
+            font-weight: 300;
+        }
+
+        .status-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 15px;
+        }
+
+        .connection-status {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.95rem;
+        }
+
+        .status-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #ff4757;
+            animation: pulse 2s infinite;
+        }
+
+        .status-dot.connected {
+            background: #2ed573;
+        }
+
+        .status-dot.listening {
+            background: #ffa502;
+        }
+
+        .vad-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
+            opacity: 0.8;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+
+        .conversation-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .messages {
+            flex: 1;
+            padding: 30px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .message {
+            max-width: 75%;
+            padding: 15px 20px;
+            border-radius: 20px;
+            word-wrap: break-word;
+            animation: messageSlide 0.4s ease-out;
+            position: relative;
+        }
+
+        @keyframes messageSlide {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .message.user {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            align-self: flex-end;
+            margin-left: auto;
+            border-bottom-right-radius: 8px;
+        }
+
+        .message.assistant {
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+            align-self: flex-start;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-bottom-left-radius: 8px;
+        }
+
+        .message.system {
+            background: rgba(255, 165, 0, 0.2);
+            color: #ffa502;
+            align-self: center;
+            font-size: 0.9rem;
+            max-width: 90%;
+            text-align: center;
+            border-radius: 15px;
+        }
+
+        .typing-indicator {
+            display: none;
+            align-items: center;
+            gap: 8px;
+            padding: 15px 20px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            max-width: 200px;
+            margin-bottom: 20px;
+        }
+
+        .typing-indicator.active {
+            display: flex;
+            animation: messageSlide 0.4s ease-out;
+        }
+
+        .typing-dots {
+            display: flex;
+            gap: 4px;
+        }
+
+        .typing-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #667eea;
+            animation: typingBounce 1.4s infinite ease-in-out both;
+        }
+
+        .typing-dot:nth-child(1) { animation-delay: -0.32s; }
+        .typing-dot:nth-child(2) { animation-delay: -0.16s; }
+
+        @keyframes typingBounce {
+            0%, 80%, 100% { 
+                transform: scale(0);
+            } 
+            40% { 
+                transform: scale(1);
+            }
+        }
+
+        .voice-activity-display {
+            height: 80px;
+            margin: 20px 30px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 3px;
+            overflow: hidden;
+        }
+
+        .audio-bar {
+            width: 4px;
+            background: linear-gradient(to top, #667eea, #764ba2);
+            border-radius: 2px;
+            transition: height 0.1s ease;
+        }
+
+        .audio-bar.listening {
+            animation: audioWave 0.8s infinite ease-in-out;
+        }
+
+        .audio-bar.speaking {
+            animation: speakingWave 0.3s infinite ease-in-out;
+        }
+
+        @keyframes audioWave {
+            0%, 100% { height: 10px; }
+            50% { height: 30px; }
+        }
+
+        @keyframes speakingWave {
+            0%, 100% { height: 15px; }
+            50% { height: 45px; }
+        }
+
+        .controls {
+            padding: 25px 30px;
+            background: rgba(255, 255, 255, 0.03);
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            align-items: center;
+        }
+
+        .btn {
+            padding: 15px 30px;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: 500;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 140px;
+            justify-content: center;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+
+        .btn-connect {
+            background: linear-gradient(135deg, #2ed573 0%, #17c73c 100%);
+            color: white;
+            font-size: 1.1rem;
+            padding: 18px 35px;
+        }
+
+        .btn-connect:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(46, 213, 115, 0.3);
+        }
+
+        .btn-disconnect {
+            background: linear-gradient(135deg, #ff4757 0%, #ff3838 100%);
+            color: white;
+        }
+
+        .btn-disconnect:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(255, 71, 87, 0.3);
+        }
+
+        .btn-toggle {
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .btn-toggle.active {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-color: transparent;
+        }
+
+        .btn-toggle:hover:not(:disabled) {
+            transform: translateY(-1px);
+        }
+
+        .volume-meter {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            width: 60px;
+            height: 200px;
+            background: rgba(0, 0, 0, 0.7);
+            border-radius: 30px;
+            display: none;
+            flex-direction: column;
+            justify-content: flex-end;
+            padding: 10px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .volume-meter.active {
+            display: flex;
+        }
+
+        .volume-fill {
+            width: 100%;
+            background: linear-gradient(to top, #2ed573 0%, #ffa502 50%, #ff4757 100%);
+            border-radius: 20px;
+            transition: height 0.1s ease;
+            height: 0%;
+        }
+
+        @media (max-width: 768px) {
+            .conversation-container {
+                height: 95vh;
+                margin: 10px;
+            }
+            
+            .controls {
+                flex-wrap: wrap;
+                gap: 10px;
+            }
+            
+            .btn {
+                min-width: 120px;
+                padding: 12px 20px;
+            }
+            
+            .message {
+                max-width: 90%;
+            }
+            
+            .volume-meter {
+                display: none !important;
+            }
+        }
+
+        .connection-animation {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 100px;
+            height: 100px;
+            display: none;
+        }
+
+        .connection-animation.active {
+            display: block;
+        }
+
+        .loading-circle {
+            width: 100%;
+            height: 100%;
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-top: 3px solid white;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="conversation-container">
+        <div class="header">
+            <h1>🎯 Real-time AI Conversation</h1>
+            <div class="status-bar">
+                <div class="connection-status">
+                    <div class="status-dot" id="statusDot"></div>
+                    <span id="statusText">Ready to Connect</span>
+                </div>
+                <div class="vad-indicator">
+                    <span>🎤 Voice Activity: <span id="vadStatus">Inactive</span></span>
+                </div>
+            </div>
+            <div class="connection-animation" id="connectionAnimation">
+                <div class="loading-circle"></div>
+            </div>
+        </div>
+
+        <div class="conversation-area">
+            <div class="messages" id="messages">
+                <div class="message system">
+                    🚀 Welcome to real-time AI conversation! Click "Start Conversation" to begin talking naturally with AI. No buttons needed once connected!
+                </div>
+            </div>
+
+            <div class="typing-indicator" id="typingIndicator">
+                <div class="typing-dots">
+                    <div class="typing-dot"></div>
+                    <div class="typing-dot"></div>
+                    <div class="typing-dot"></div>
+                </div>
+                <span>AI is thinking...</span>
+            </div>
+
+            <div class="voice-activity-display" id="voiceActivity">
+                <!-- Audio bars will be generated by JavaScript -->
+            </div>
+        </div>
+
+        <div class="controls">
+            <button class="btn btn-connect" id="connectBtn">
+                🎤 Start Conversation
+            </button>
+            <button class="btn btn-disconnect" id="disconnectBtn" disabled>
+                ⏹️ End Conversation
+            </button>
+            <button class="btn btn-toggle active" id="vadToggle">
+                🔊 VAD: ON
+            </button>
+            <button class="btn btn-toggle active" id="autoplayToggle">
+                🔈 Auto-play: ON
+            </button>
+        </div>
+    </div>
+
+    <div class="volume-meter" id="volumeMeter">
+        <div class="volume-fill" id="volumeFill"></div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.js"></script>
+    <script>
+        class RealTimeConversation {
+            constructor() {
+                this.socket = null;
+                this.isConnected = false;
+                this.isListening = false;
+                this.isSpeaking = false;
+                this.vadEnabled = true;
+                this.autoplayEnabled = true;
+                
+                this.mediaRecorder = null;
+                this.audioStream = null;
+                this.audioContext = null;
+                this.analyser = null;
+                this.microphone = null;
+                this.processor = null;
+                
+                this.silenceThreshold = 30;
+                this.isUserSpeaking = false;
+                this.silenceDuration = 0;
+                this.maxSilenceDuration = 1500; // 1.5 seconds of silence
+                
+                // Audio streaming
+                this.audioChunkSize = 4096; // 4KB chunks for low latency
+                this.sampleRate = 24000;
+                this.currentAssistantMessage = '';
+                
+                this.initializeElements();
+                this.setupEventListeners();
+                this.createAudioBars();
+                this.initializeSocket();
+                this.startVoiceActivityDetection();
+            }
+
+            initializeSocket() {
+                // Connect to Flask-SocketIO backend
+                this.socket = io('http://localhost:5000');
+                
+                this.socket.on('connect', () => {
+                    console.log('Connected to backend');
+                });
+                
+                this.socket.on('backend_ready', () => {
+                    console.log('Backend ready');
+                });
+                
+                this.socket.on('conversation_started', () => {
+                    this.handleConversationStarted();
+                });
+                
+                this.socket.on('connection_failed', () => {
+                    this.handleConnectionFailed();
+                });
+                
+                this.socket.on('user_speech_started', () => {
+                    this.handleUserSpeechStarted();
+                });
+                
+                this.socket.on('user_speech_stopped', () => {
+                    this.handleUserSpeechStopped();
+                });
+                
+                this.socket.on('audio_chunk', (data) => {
+                    this.handleAudioChunk(data.audio);
+                });
+                
+                this.socket.on('audio_response_complete', () => {
+                    this.handleAudioResponseComplete();
+                });
+                
+                this.socket.on('user_transcript', (data) => {
+                    this.addMessage('user', `🎤 "${data.text}"`);
+                });
+                
+                this.socket.on('text_delta', (data) => {
+                    this.handleTextDelta(data.delta);
+                });
+                
+                this.socket.on('response_complete', () => {
+                    this.hideTypingIndicator();
+                });
+                
+                this.socket.on('openai_error', (data) => {
+                    this.addMessage('system', `❌ Error: ${data.message}`);
+                });
+            }
+
+            initializeElements() {
+                this.statusDot = document.getElementById('statusDot');
+                this.statusText = document.getElementById('statusText');
+                this.vadStatus = document.getElementById('vadStatus');
+                this.messages = document.getElementById('messages');
+                this.connectBtn = document.getElementById('connectBtn');
+                this.disconnectBtn = document.getElementById('disconnectBtn');
+                this.vadToggle = document.getElementById('vadToggle');
+                this.autoplayToggle = document.getElementById('autoplayToggle');
+                this.typingIndicator = document.getElementById('typingIndicator');
+                this.voiceActivity = document.getElementById('voiceActivity');
+                this.volumeMeter = document.getElementById('volumeMeter');
+                this.volumeFill = document.getElementById('volumeFill');
+                this.connectionAnimation = document.getElementById('connectionAnimation');
+            }
+
+            setupEventListeners() {
+                this.connectBtn.addEventListener('click', () => this.startConversation());
+                this.disconnectBtn.addEventListener('click', () => this.endConversation());
+                
+                this.vadToggle.addEventListener('click', () => {
+                    this.vadEnabled = !this.vadEnabled;
+                    this.vadToggle.classList.toggle('active');
+                    this.vadToggle.innerHTML = this.vadEnabled ? '🔊 VAD: ON' : '🔇 VAD: OFF';
+                });
+
+                this.autoplayToggle.addEventListener('click', () => {
+                    this.autoplayEnabled = !this.autoplayEnabled;
+                    this.autoplayToggle.classList.toggle('active');
+                    this.autoplayToggle.innerHTML = this.autoplayEnabled ? '🔈 Auto-play: ON' : '🔇 Auto-play: OFF';
+                });
+            }
+
+            createAudioBars() {
+                this.voiceActivity.innerHTML = '';
+                for (let i = 0; i < 50; i++) {
+                    const bar = document.createElement('div');
+                    bar.className = 'audio-bar';
+                    bar.style.height = '10px';
+                    bar.style.animationDelay = `${i * 0.05}s`;
+                    this.voiceActivity.appendChild(bar);
+                }
+                this.audioBars = this.voiceActivity.querySelectorAll('.audio-bar');
+            }
+
+            async startConversation() {
+                try {
+                    this.connectionAnimation.classList.add('active');
+                    this.updateStatus('connecting', 'Connecting...');
+                    
+                    // Request microphone access with optimal settings
+                    this.audioStream = await navigator.mediaDevices.getUserMedia({
+                        audio: {
+                            sampleRate: this.sampleRate,
+                            channelCount: 1,
+                            echoCancellation: true,
+                            noiseSuppression: true,
+                            autoGainControl: true,
+                            latency: 0.01 // Request minimal latency
+                        }
+                    });
+
+                    // Setup audio processing for real-time streaming
+                    this.setupRealTimeAudioProcessing();
+                    
+                    // Connect to OpenAI through backend
+                    this.socket.emit('start_conversation');
+                    
+                } catch (error) {
+                    console.error('Failed to start conversation:', error);
+                    this.connectionAnimation.classList.remove('active');
+                    this.addMessage('system', `❌ Connection failed: ${error.message}`);
+                    this.updateStatus('disconnected', 'Connection Failed');
+                }
+            }
+
+            setupRealTimeAudioProcessing() {
+                // Create audio context with minimal latency
+                this.audioContext = new (window.AudioContext || window.webkitAudioContext)({
+                    sampleRate: this.sampleRate,
+                    latencyHint: 'interactive'
+                });
+                
+                // Create analyser for voice activity detection
+                this.analyser = this.audioContext.createAnalyser();
+                this.analyser.fftSize = 256;
+                this.analyser.smoothingTimeConstant = 0.3; // Fast response
+                
+                // Create microphone source
+                this.microphone = this.audioContext.createMediaStreamSource(this.audioStream);
+                this.microphone.connect(this.analyser);
+                
+                // Create script processor for real-time audio streaming
+                this.processor = this.audioContext.createScriptProcessor(4096, 1, 1);
+                this.processor.onaudioprocess = (event) => {
+                    if (this.isConnected) {
+                        const inputData = event.inputBuffer.getChannelData(0);
+                        this.streamAudioToBackend(inputData);
+                    }
+                };
+                
+                this.microphone.connect(this.processor);
+                this.processor.connect(this.audioContext.destination);
+            }
+
+            streamAudioToBackend(audioData) {
+                // Convert Float32Array to PCM16
+                const pcm16Data = new Int16Array(audioData.length);
+                for (let i = 0; i < audioData.length; i++) {
+                    const sample = Math.max(-1, Math.min(1, audioData[i]));
+                    pcm16Data[i] = sample < 0 ? sample * 0x8000 : sample * 0x7FFF;
+                }
+                
+                // Convert to base64 and send
+                const buffer = pcm16Data.buffer;
+                const base64Audio = btoa(String.fromCharCode(...new Uint8Array(buffer)));
+                
+                this.socket.emit('audio_data', { audio: base64Audio });
+            }
+
+            handleConversationStarted() {
+                this.isConnected = true;
+                this.connectionAnimation.classList.remove('active');
+                this.updateStatus('connected', 'Connected - Listening...');
+                this.updateControls(true);
+                this.volumeMeter.classList.add('active');
+                
+                this.addMessage('system', '✨ Connected! Start speaking naturally - I\'ll respond automatically.');
+                this.startContinuousListening();
+            }
+
+            handleConnectionFailed() {
+                this.connectionAnimation.classList.remove('active');
+                this.addMessage('system', '❌ Failed to connect to OpenAI. Please check your API key and try again.');
+                this.updateStatus('disconnected', 'Connection Failed');
+            }
+
+            handleUserSpeechStarted() {
+                this.isUserSpeaking = true;
+                this.vadStatus.textContent = 'Speaking';
+                this.statusDot.classList.add('speaking');
+            }
+
+            handleUserSpeechStopped() {
+                this.isUserSpeaking = false;
+                this.vadStatus.textContent = 'Processing...';
+                this.statusDot.classList.remove('speaking');
+                this.showTypingIndicator();
+            }
+
+            handleAudioChunk(audioBase64) {
+                if (this.autoplayEnabled) {
+                    // Convert base64 to audio and play immediately
+                    const audioData = atob(audioBase64);
+                    const audioArray = new Uint8Array(audioData.length);
+                    for (let i = 0; i < audioData.length; i++) {
+                        audioArray[i] = audioData.charCodeAt(i);
+                    }
+                    
+                    this.playAudioChunk(audioArray);
+                }
+            }
+
+            playAudioChunk(audioData) {
+                // Convert PCM16 to Float32 and play
+                const audioBuffer = this.audioContext.createBuffer(1, audioData.length / 2, this.sampleRate);
+                const channelData = audioBuffer.getChannelData(0);
+                
+                const dataView = new DataView(audioData.buffer);
+                for (let i = 0; i < channelData.length; i++) {
+                    channelData[i] = dataView.getInt16(i * 2, true) / 0x8000;
+                }
+                
+                const source = this.audioContext.createBufferSource();
+                source.buffer = audioBuffer;
+                source.connect(this.audioContext.destination);
+                source.start();
+                
+                // Visual feedback
+                this.vadStatus.textContent = 'AI Speaking';
+                this.statusDot.classList.add('speaking');
+                this.animateSpeakingBars();
+            }
+
+            handleAudioResponseComplete() {
+                this.vadStatus.textContent = 'Listening';
+                this.statusDot.classList.remove('speaking');
+                this.hideTypingIndicator();
+                this.resetAudioBars();
+            }
+
+            handleTextDelta(delta) {
+                this.currentAssistantMessage += delta;
+                // Update or create assistant message
+                let lastMessage = this.messages.lastElementChild;
+                if (lastMessage && lastMessage.classList.contains('assistant')) {
+                    lastMessage.textContent = this.currentAssistantMessage;
+                } else {
+                    this.addMessage('assistant', this.currentAssistantMessage);
+                }
+            }
+
+            startContinuousListening() {
+                if (!this.isConnected || !this.vadEnabled) return;
+                
+                this.isListening = true;
+                this.vadStatus.textContent = 'Listening';
+                this.statusDot.classList.add('listening');
+                this.detectVoiceActivity();
+            }
+
+            detectVoiceActivity() {
+                if (!this.isConnected || !this.analyser) return;
+
+                const checkAudio = () => {
+                    if (!this.isConnected) return;
+
+                    const bufferLength = this.analyser.frequencyBinCount;
+                    const dataArray = new Uint8Array(bufferLength);
+                    this.analyser.getByteFrequencyData(dataArray);
+
+                    // Calculate average volume
+                    let sum = 0;
+                    for (let i = 0; i < bufferLength; i++) {
+                        sum += dataArray[i];
+                    }
+                    const average = sum / bufferLength;
+
+                    // Update volume meter
+                    const volumePercent = Math.min(average / 128 * 100, 100);
+                    this.volumeFill.style.height = `${volumePercent}%`;
+
+                    // Update audio bars
+                    this.updateAudioBars(dataArray);
+
+                    // Voice activity detection
+                    const isSpeaking = average > this.silenceThreshold;
+                    
+                    if (isSpeaking) {
+                        if (!this.isUserSpeaking) {
+                            this.isUserSpeaking = true;
+                            this.vadStatus.textContent = 'Speaking';
+                            this.statusDot.classList.add('speaking');
+                        }
+                        this.silenceDuration = 0;
+                    } else {
+                        if (this.isUserSpeaking) {
+                            this.silenceDuration += 50; // Check every 50ms
+                            
+                            if (this.silenceDuration > this.maxSilenceDuration) {
+                                this.isUserSpeaking = false;
+                                this.vadStatus.textContent = 'Processing';
+                                this.statusDot.classList.remove('speaking');
+                                
+                                // Start new recording after a short delay
+                                setTimeout(() => {
+                                    if (this.isConnected) {
+                                        this.vadStatus.textContent = 'Listening';
+                                    }
+                                }, 1000);
+                            }
+                        }
+                    }
+
+                    requestAnimationFrame(checkAudio);
+                };
+
+                checkAudio();
+            }
+
+            animateSpeakingBars() {
+                this.audioBars.forEach((bar, index) => {
+                    bar.classList.add('speaking');
+                    bar.classList.remove('listening');
+                    // Animate with random heights for speaking effect
+                    const height = 20 + Math.random() * 40;
+                    bar.style.height = `${height}px`;
+                });
+            }
+
+            resetAudioBars() {
+                this.audioBars.forEach(bar => {
+                    bar.classList.remove('speaking');
+                    if (this.isListening) {
+                        bar.classList.add('listening');
+                    } else {
+                        bar.classList.remove('listening');
+                    }
+                    bar.style.height = '10px';
+                });
+            }
+
+            startVoiceActivityDetection() {
+                // This runs even when disconnected to show visual feedback
+                const updateBars = () => {
+                    if (!this.isConnected) {
+                        // Show idle animation when disconnected
+                        this.audioBars.forEach((bar, index) => {
+                            bar.style.height = '10px';
+                            bar.classList.remove('listening', 'speaking');
+                        });
+                    }
+                    requestAnimationFrame(updateBars);
+                };
+                updateBars();
+            }
+
+            updateAudioBars(dataArray) {
+                const barCount = this.audioBars.length;
+                const dataSlice = Math.floor(dataArray.length / barCount);
+                
+                for (let i = 0; i < barCount; i++) {
+                    const startIdx = i * dataSlice;
+                    const endIdx = startIdx + dataSlice;
+                    
+                    let sum = 0;
+                    for (let j = startIdx; j < endIdx; j++) {
+                        sum += dataArray[j];
+                    }
+                    const average = sum / dataSlice;
+                    
+                    const height = Math.max((average / 255) * 60, 8);
+                    this.audioBars[i].style.height = `${height}px`;
+                    
+                    if (this.isUserSpeaking) {
+                        this.audioBars[i].classList.add('speaking');
+                        this.audioBars[i].classList.remove('listening');
+                    } else if (this.isListening) {
+                        this.audioBars[i].classList.add('listening');
+                        this.audioBars[i].classList.remove('speaking');
+                    }
+                }
+            }
+
+            endConversation() {
+                this.isConnected = false;
+                this.isListening = false;
+                this.isUserSpeaking = false;
+                
+                // Stop audio processing
+                if (this.processor) {
+                    this.processor.disconnect();
+                    this.processor = null;
+                }
+                
+                if (this.microphone) {
+                    this.microphone.disconnect();
+                }
+                
+                if (this.audioStream) {
+                    this.audioStream.getTracks().forEach(track => track.stop());
+                }
+                
+                if (this.audioContext) {
+                    this.audioContext.close();
+                }
+                
+                // Notify backend
+                this.socket.emit('end_conversation');
+                
+                this.updateStatus('disconnected', 'Disconnected');
+                this.updateControls(false);
+                this.volumeMeter.classList.remove('active');
+                this.addMessage('system', '👋 Conversation ended. Click "Start Conversation" to reconnect.');
+                this.resetAudioBars();
+            }
+
+            updateStatus(status, text) {
+                this.statusText.textContent = text;
+                this.statusDot.className = `status-dot ${status}`;
+            }
+
+            updateControls(connected) {
+                this.connectBtn.disabled = connected;
+                this.disconnectBtn.disabled = !connected;
+                
+                if (connected) {
+                    this.connectBtn.innerHTML = '✅ Connected';
+                } else {
+                    this.connectBtn.innerHTML = '🎤 Start Conversation';
+                }
+            }
+
+            addMessage(type, content) {
+                const messageDiv = document.createElement('div');
+                messageDiv.className = `message ${type}`;
+                messageDiv.textContent = content;
+                
+                this.messages.appendChild(messageDiv);
+                this.messages.scrollTop = this.messages.scrollHeight;
+            }
+
+            showTypingIndicator() {
+                this.typingIndicator.classList.add('active');
+            }
+
+            hideTypingIndicator() {
+                this.typingIndicator.classList.remove('active');
+            }
+        }
+
+        // Initialize when page loads
+        document.addEventListener('DOMContentLoaded', () => {
+            new RealTimeConversation();
+        });
+    </script>
+</body>
+</html>
